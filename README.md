@@ -1,5 +1,7 @@
 # Grok Scraper
 
+[![test](https://github.com/miguelareias2001/grok-scraper/actions/workflows/test.yml/badge.svg)](https://github.com/miguelareias2001/grok-scraper/actions/workflows/test.yml)
+
 A web scraper for Grok (xAI) using Crawlee.dev framework with Patchright. This scraper enables programmatic access to Grok's chatbot capabilities through a REST API.
 
 ## Features
@@ -173,6 +175,16 @@ curl -X POST http://localhost:3000/api/v1/scrape/grok \
 
 ## Testing
 
+### Unit Tests
+
+Offline tests for the retry backoff and proxy configuration (no browser, no network):
+
+```bash
+npm test
+```
+
+The tests below run against a live server (`npm start`) and send real prompts to Grok.
+
 ### Smoke Test
 
 Quick validation with 10 diverse prompts:
@@ -191,7 +203,7 @@ node tests/smoke-test.js
 Stress test with 1000 prompts (10 per batch):
 
 ```bash
-npm test
+npm run load-test
 ```
 
 Or run directly:
@@ -206,7 +218,7 @@ The load test saves each response to individual files in `storage/` for easy ins
 Verify parallel request handling:
 
 ```bash
-node tests/concurrency-test.js
+npm run concurrency-test
 ```
 
 This sends 3 requests simultaneously. If concurrency works properly, all 3 should complete in ~30 seconds total (vs ~90 seconds if sequential).
@@ -276,7 +288,11 @@ The system handles errors gracefully:
 - Failed prompts return error objects in the results array
 - Successful prompts return complete result objects
 - Entire request succeeds even if individual prompts fail
-- Retryable errors trigger Crawlee's automatic retry mechanism
+- Retryable errors trigger Crawlee's retry mechanism (up to 5 retries)
+
+**Retry strategy:**
+- Before each retry the handler waits an exponential backoff with full jitter: a random delay between 0 and `2s × 2^(retry-1)`, capped at 30s (`src/crawler/backoff.js`). Jitter keeps concurrent pages from retrying in lockstep against the same rate limit.
+- A failed attempt retires its Crawlee session. With proxies configured, each session is pinned to one proxy, so the retry goes out through a different IP.
 
 **Retryable Errors:**
 - "Failed to capture modelResponse"
@@ -302,6 +318,7 @@ Environment variables (see `.env.example`):
 | `NODE_ENV` | Environment | `development` |
 | `LOG_LEVEL` | Logging level | `info` |
 | `LOG_FILE` | Log file path | `logs/app.log` |
+| `PROXY_URLS` | Comma-separated proxy URLs (http, https, socks) | none |
 
 **Hardcoded Defaults:**
 
@@ -318,9 +335,11 @@ grok-scraper/
 ├── src/
 │   ├── server.js                   # Express server setup
 │   ├── config/
-│   │   └── index.js                # Configuration
+│   │   ├── index.js                # Configuration
+│   │   └── proxy.js                # PROXY_URLS parsing
 │   ├── crawler/
 │   │   ├── GrokTemplateCrawler.js  # Crawlee-based crawler
+│   │   ├── backoff.js              # Retry backoff with jitter
 │   │   └── requestHandler.js       # Request handler logic
 │   ├── scraper/
 │   │   └── responseTransformer.js  # Response formatting
@@ -331,6 +350,7 @@ grok-scraper/
 │   └── utils/
 │       └── logger.js               # Logging
 ├── tests/
+│   ├── unit/                       # Offline unit tests
 │   ├── load-test.js                # Load testing (1000 requests)
 │   ├── smoke-test.js               # Smoke test (10 requests)
 │   └── concurrency-test.js         # Concurrency verification
@@ -384,14 +404,8 @@ During development, I used residential proxies to handle rate limiting issues wi
 - Residential proxies distribute requests across multiple IPs to avoid detection
 - Essential for making high-volume requests during testing
 
-**Why they are not in the repository:**
-- Proxy credentials and endpoints are provider-specific
-- Personal proxy configuration does not belong in a public repo
-
-**Note for Users:**
-Configuration would go in:
-- `src/config/index.js` - Add proxy settings
-- `src/crawler/GrokTemplateCrawler.js` - Pass proxy to launchOptions
+**How to enable them:**
+Set `PROXY_URLS` in `.env`. Crawlee's `ProxyConfiguration` rotates through the list and pins each session to one proxy; a failed attempt retires the session so the retry uses another IP. Credentials stay in `.env` and are never written to logs.
 
 ## Future Optimizations
 
@@ -409,12 +423,7 @@ This project was built with a **functionality-first approach** - establishing a 
    - Randomize browser characteristics (user agent, screen resolution, timezone, etc.)
    - Use fingerprinting libraries to appear more like a legitimate user
 
-3. **Improved Exponential Backoff**
-   - Current retry mechanism uses Crawlee's default retry logic
-   - Could implement more sophisticated exponential backoff with jitter
-   - Better handling of rate limits and temporary failures
-
-4. **Optimized Grok.com Interaction**
+3. **Optimized Grok.com Interaction**
    - Refine the input detection and submission strategy
    - Reduce wait times where possible
    - Improve error recovery and state management
@@ -425,6 +434,6 @@ The current implementation prioritizes reliability, clarity, and maintainability
 
 ## Requirements
 
-- Node.js 18+ with ES modules support
+- Node.js 22+ (unit tests use `node --test` globs)
 - Chrome/Chromium browser (for Patchright)
 

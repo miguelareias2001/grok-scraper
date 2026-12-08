@@ -1,5 +1,6 @@
 import { PlaywrightCrawler, Configuration, ProxyConfiguration } from 'crawlee';
 import { grokRequestHandler } from './requestHandler.js';
+import { backoffDelayMs } from './backoff.js';
 import { chromium } from 'patchright';
 import { config as appConfig } from '../config/index.js';
 
@@ -42,6 +43,12 @@ export async function scrapePrompts(prompts) {
 
         requestHandler: async ({ page, request, session, pushData, log }) => {
             const { prompt, index } = request.userData;
+
+            if (request.retryCount > 0) {
+                const delay = backoffDelayMs(request.retryCount);
+                log.info(`Retry ${request.retryCount}: waiting ${delay}ms before trying again`);
+                await page.waitForTimeout(delay);
+            }
 
             log.info(`Processing prompt: ${prompt.substring(0, 50)}...`);
 

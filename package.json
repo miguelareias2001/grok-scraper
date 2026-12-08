@@ -7,8 +7,10 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
-    "test": "node tests/load-test.js",
-    "smoke-test": "node tests/smoke-test.js"
+    "test": "node --test 'tests/unit/*.test.js'",
+    "smoke-test": "node tests/smoke-test.js",
+    "load-test": "node tests/load-test.js",
+    "concurrency-test": "node tests/concurrency-test.js"
   },
   "dependencies": {
     "crawlee": "^3.15.3",
