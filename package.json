@@ -1,0 +1,28 @@
+{
+  "name": "grok-scraper",
+  "version": "1.0.0",
+  "description": "Grok web scraper using Crawlee.dev framework",
+  "main": "src/index.js",
+  "type": "module",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "test": "node tests/load-test.js",
+    "smoke-test": "node tests/smoke-test.js"
+  },
+  "dependencies": {
+    "crawlee": "^3.15.3",
+    "dotenv": "^16.4.0",
+    "express": "^4.19.0",
+    "joi": "^17.12.0",
+    "patchright": "^1.49.0",
+    "playwright": "^1.57.0",
+    "turndown": "^7.1.2",
+    "uuid": "^9.0.0",
+    "winston": "^3.11.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "axios": "^1.7.0"
+  }
+}
