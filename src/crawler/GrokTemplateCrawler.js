@@ -1,6 +1,7 @@
-import { PlaywrightCrawler, Configuration } from 'crawlee';
+import { PlaywrightCrawler, Configuration, ProxyConfiguration } from 'crawlee';
 import { grokRequestHandler } from './requestHandler.js';
 import { chromium } from 'patchright';
+import { config as appConfig } from '../config/index.js';
 
 /**
  * Simplified Grok crawler following Crawlee.dev template pattern
@@ -20,6 +21,11 @@ export async function scrapePrompts(prompts) {
 
     config.set('requestHandlerTimeoutMillis', 180000);
 
+    // Each session is pinned to one proxy, so retiring a session rotates the IP
+    const proxyConfiguration = appConfig.proxy.urls.length > 0
+        ? new ProxyConfiguration({ proxyUrls: appConfig.proxy.urls })
+        : undefined;
+
     const crawler = new PlaywrightCrawler({
         launchContext: {
             launcher: chromium,
@@ -27,21 +33,26 @@ export async function scrapePrompts(prompts) {
                 headless: false,
                 channel: 'chrome',
                 args: ['--disable-blink-features=AutomationControlled'],
-                ignoreHTTPSErrors: true,
             }
         },
 
+        proxyConfiguration,
         maxConcurrency: 3,
         maxRequestRetries: 5,
 
-        requestHandler: async ({ page, request, pushData, log }) => {
+        requestHandler: async ({ page, request, session, pushData, log }) => {
             const { prompt, index } = request.userData;
 
             log.info(`Processing prompt: ${prompt.substring(0, 50)}...`);
 
-            const result = await grokRequestHandler({ page, prompt, log, pushData });
-
-            resultMap.set(index, result);
+            try {
+                const result = await grokRequestHandler({ page, prompt, log, pushData });
+                resultMap.set(index, result);
+            } catch (error) {
+                // A retryable failure is usually a rate limit or a block on this IP
+                session?.retire();
+                throw error;
+            }
         },
 
         failedRequestHandler: ({ request, log }) => {
